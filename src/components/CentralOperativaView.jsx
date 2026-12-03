@@ -452,10 +452,18 @@ export function CentralOperativaView({
   filterOnlyCritical = false,
   onToggleCritical
 }) {
-  const isGuest = currentUser?.role === 'guest';
+  const isAdmin = currentUser?.role === 'admin';
+  const isGuest = !isAdmin;
 
   // Subtabs within Central Operativa
   const [activeTab, setActiveTab] = useState('indicadores'); // 'indicadores' | 'prioridades' | 'incidencias' | 'calendario' | 'textos'
+
+  // Guard: non-admin users cannot stay on admin-only tabs ('incidencias', 'textos')
+  useEffect(() => {
+    if (!isAdmin && (activeTab === 'incidencias' || activeTab === 'textos')) {
+      setActiveTab('indicadores');
+    }
+  }, [isAdmin, activeTab]);
   const [vistaType, setVistaType] = useState('semanal');
   const [filterZona, setFilterZona] = useState('ALL');
   const [filterSucursal, setFilterSucursal] = useState('ALL');
@@ -509,9 +517,10 @@ export function CentralOperativaView({
   // Modal for registering manual incident
   const [isIncidentModalOpen, setIsIncidentModalOpen] = useState(false);
 
-  // Manual registered incidents state with LocalStorage and cloud sync
+  // Manual registered incidents state with LocalStorage and cloud sync (Admin only)
   const LS_INCIDENTS_KEY = 'mg_kpi_registered_incidents_v1';
   const [manualIncidents, setManualIncidents] = useState(() => {
+    if (currentUser?.role !== 'admin') return [];
     try {
       const saved = localStorage.getItem(LS_INCIDENTS_KEY);
       if (saved) {
@@ -522,8 +531,12 @@ export function CentralOperativaView({
     return [];
   });
 
-  // Pull incidents from cloud on mount
+  // Pull incidents from cloud on mount (Admin only)
   useEffect(() => {
+    if (!isAdmin) {
+      setManualIncidents([]);
+      return;
+    }
     let mounted = true;
     fetchSettingFromCloud('incidents').then((cloudIncidents) => {
       if (mounted && Array.isArray(cloudIncidents) && cloudIncidents.length > 0) {
@@ -534,7 +547,7 @@ export function CentralOperativaView({
       }
     });
     return () => { mounted = false; };
-  }, []);
+  }, [isAdmin]);
 
   const handleSaveIncident = (newInc) => {
     if (isGuest) return;
@@ -1027,9 +1040,9 @@ export function CentralOperativaView({
           { id: 'indicadores', label: 'Indicadores' },
           { id: 'comparar', label: 'Comparar periodos' },
           { id: 'prioridades', label: 'Prioridades' },
-          { id: 'incidencias', label: 'Incidencias' },
+          ...(isAdmin ? [{ id: 'incidencias', label: 'Incidencias' }] : []),
           { id: 'calendario', label: 'Calendario' },
-          { id: 'textos', label: 'Textos para copiar' }
+          ...(isAdmin ? [{ id: 'textos', label: 'Textos para copiar' }] : [])
         ].map((tab) => {
           const isActive = activeTab === tab.id;
           return (
@@ -1437,8 +1450,8 @@ export function CentralOperativaView({
         </div>
       )}
 
-      {/* TAB CONTENT 3: INCIDENCIAS */}
-      {activeTab === 'incidencias' && (
+      {/* TAB CONTENT 3: INCIDENCIAS (Admin only) */}
+      {isAdmin && activeTab === 'incidencias' && (
         <div className="space-y-6">
           <div className="bg-slate-900/90 rounded-2xl p-6 border border-slate-800/90 shadow-xl space-y-4">
             <div className="flex items-center gap-3">
@@ -1970,8 +1983,8 @@ export function CentralOperativaView({
         </div>
       )}
 
-      {/* TAB CONTENT 5: TEXTOS PARA COPIAR */}
-      {activeTab === 'textos' && (
+      {/* TAB CONTENT 5: TEXTOS PARA COPIAR (Admin only) */}
+      {isAdmin && activeTab === 'textos' && (
         <div className="space-y-6">
           <div className="bg-slate-900/90 rounded-2xl p-6 border border-slate-800/90 shadow-xl space-y-3">
             <div className="flex items-center gap-3">
@@ -2121,13 +2134,15 @@ export function CentralOperativaView({
         </div>
       )}
 
-      {/* Modal: Registrar Incidencia */}
-      <RegisterIncidentModal
-        isOpen={isIncidentModalOpen}
-        onClose={() => setIsIncidentModalOpen(false)}
-        onSaveIncident={handleSaveIncident}
-        stores={allStores.length > 0 ? allStores : stores.map((s) => (typeof s === 'string' ? s : s.name))}
-      />
+      {/* Modal: Registrar Incidencia (Admin only) */}
+      {isAdmin && (
+        <RegisterIncidentModal
+          isOpen={isIncidentModalOpen}
+          onClose={() => setIsIncidentModalOpen(false)}
+          onSaveIncident={handleSaveIncident}
+          stores={allStores.length > 0 ? allStores : stores.map((s) => (typeof s === 'string' ? s : s.name))}
+        />
+      )}
 
       {/* Modal: Agendar Actividad */}
       <ScheduleActivityModal
